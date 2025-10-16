@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<!-- saved from url=(0077)file:///C:/Users/HP/Downloads/climb_gradient_calculator_single_file_html.html -->
+<html lang="fr"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Climb Gradient Calculator</title>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --text:#111827; --muted:#6b7280; --accent:#111827; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial; background: var(--bg); color: var(--text); }
+    .wrap { max-width: 880px; margin: 32px auto; padding: 0 16px; }
+    .card { background: var(--card); border-radius: 16px; padding: 20px; box-shadow: 0 6px 24px rgba(0,0,0,.06); }
+    h1 { font-size: 24px; margin: 0 0 6px; }
+    p.sub { color: var(--muted); margin-top: 0; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(1, minmax(0,1fr)); }
+    @media (min-width: 800px) { .grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+    label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px; }
+    input[type="number"] { width: 100%; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 12px; font-size: 14px; }
+    .result { display: grid; gap: 6px; }
+    .big { font-size: 32px; font-weight: 700; }
+    .muted { color: var(--muted); font-size: 14px; }
+    .note { color: #b91c1c; font-size: 14px; }
+    ul { margin: 8px 0 0 18px; color: var(--muted); font-size: 14px; }
+    .row { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+    .kias { font-weight: 600; }
+    footer { margin-top: 16px; font-size: 12px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" style="margin-bottom:16px;">
+      <h1>Climb Gradient Calculator</h1>
+      <p class="sub">Interpole linéairement en <strong>poids</strong>, <strong>pressure altitude</strong> et <strong>température (°C)</strong> à partir de la table fournie (ft/NM). Affiche aussi l'équivalent en % / degrés et la <em>climb speed</em> (KIAS).</p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <label>Poids (lb)</label>
+        <input id="w" type="number" value="3050" min="2400" max="3100" step="1">
+        <p class="muted">Table disponible entre <strong>2500</strong> et <strong>3050</strong> lb.</p>
+      </div>
+      <div class="card">
+        <label>Pressure Altitude (ft)</label>
+        <input id="pa" type="number" value="440" min="0" max="10000" step="1">
+        <p class="muted">Interpolation entre lignes de PA (0 à 10 000 ft selon disponibilité).</p>
+      </div>
+      <div class="card">
+        <label>Température OAT (°C)</label>
+        <input id="t" type="number" value="20" step="1">
+        <p class="muted">Interpolé entre −20, 0, 20, 40, 50 °C.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div id="out" class="result">
+        <div class="big">581 ft/NM</div>
+        <div class="muted">≈ 9.57 % · ≈ 5.46°</div>
+        <div>Climb speed (KIAS) ≈ <span class="kias">89</span></div>
+        <div id="note" class="note" style="display: none;">Données manquantes pour cette combinaison (en dehors du tableau publié). Essayez une PA ou une T plus proche des cases renseignées.</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3>Hypothèses &amp; limites</h3>
+      <ul>
+        <li>Interpolation <em>linéaire</em> en poids, PA et température.</li>
+        <li>Quand une cellule de la table d'origine est vide, l'outil évite d'interpoler au travers et indique « hors enveloppe publiée ».</li>
+        <li>Entrée en °C (pas ΔISA). Pour T-ISA, convertir d'abord en °C.</li>
+        <li>1 NM = 6076 ft. Conversion en % et degrés effectuée via trigonométrie basique.</li>
+      </ul>
+    </div>
+
+    <footer>© Calcul démo — basé sur la table fournie (3050 &amp; 2500 lb, PA 0→10k, T −20/0/20/40/50 °C).</footer>
+  </div>
+
+<script>
+// ===== DATA =====
+const TEMP_COLS = [-20, 0, 20, 40, 50];
+const DATA = [
+  {
+    weight: 3050,
+    rows: [
+      { pa: 0, kias: 89, temps: { "-20": 678, "0": 621, "20": 568, "40": 518, "50": 494 } },
+      { pa: 2000, kias: 88, temps: { "-20": 587, "0": 532, "20": 481, "40": 433, "50": 410 } },
+      { pa: 4000, kias: 87, temps: { "-20": 500, "0": 447, "20": 398, "40": 351, "50": 330 } },
+      { pa: 6000, kias: 86, temps: { "-20": 416, "0": 365, "20": 318, "40": 274, "50": 253 } },
+      { pa: 8000, kias: 85, temps: { "-20": 336, "0": 287, "20": 241, "40": 199, "50": 179 } },
+      { pa: 10000, kias: 84, temps: { "-20": 259, "0": 212, "20": null, "40": null, "50": null } },
+    ],
+  },
+  {
+    weight: 2500,
+    rows: [
+      { pa: 0, kias: 88, temps: { "-20": 957, "0": 880, "20": 808, "40": 741, "50": 710 } },
+      { pa: 2000, kias: 87, temps: { "-20": 841, "0": 767, "20": 698, "40": 634, "50": 604 } },
+      { pa: 4000, kias: 86, temps: { "-20": 730, "0": 659, "20": 593, "40": 531, "50": 503 } },
+      { pa: 6000, kias: 85, temps: { "-20": 624, "0": 555, "20": 492, "40": null, "50": null } },
+      { pa: 8000, kias: 84, temps: { "-20": 522, "0": 456, "20": 396, "40": null, "50": null } },
+      { pa: 10000, kias: 83, temps: { "-20": 425, "0": 362, "20": null, "40": null, "50": null } },
+    ],
+  },
+];
+
+// ===== HELPERS =====
+function lerp(x0, y0, x1, y1, x) {
+  return x1 === x0 ? y0 : y0 + (y1 - y0) * ((x - x0) / (x1 - x0));
+}
+
+function bounds(arr, x) {
+  const s = [...arr].sort((a,b) => a-b);
+  if (x <= s[0]) return { lo: s[0], hi: s[0], clamped: true };
+  if (x >= s[s.length-1]) return { lo: s[s.length-1], hi: s[s.length-1], clamped: true };
+  for (let i=0;i<s.length-1;i++) if (x >= s[i] && x <= s[i+1]) return { lo:s[i], hi:s[i+1], clamped:false };
+  return { lo: s[0], hi: s[s.length-1], clamped: true };
+}
+
+function interpolateAtWeight(block, pa, oat) {
+  const pas = block.rows.map(r=>r.pa);
+  const { lo: paLo, hi: paHi } = bounds(pas, pa);
+  const rowLo = block.rows.find(r=>r.pa===paLo);
+  const rowHi = block.rows.find(r=>r.pa===paHi);
+
+  const { lo: tLo, hi: tHi } = bounds(TEMP_COLS, oat);
+  const vLoLo = rowLo.temps[String(tLo)];
+  const vHiLo = rowHi.temps[String(tLo)];
+  const vLoHi = rowLo.temps[String(tHi)];
+  const vHiHi = rowHi.temps[String(tHi)];
+
+  // If any required corner is null, bail out
+  if ([vLoLo, vHiLo, vLoHi, vHiHi].some(v=>v==null)) {
+    return { gradient: null, kias: null };
+  }
+
+  const g_tLo = lerp(paLo, vLoLo, paHi, vHiLo, pa);
+  const g_tHi = lerp(paLo, vLoHi, paHi, vHiHi, pa);
+  const gradient = lerp(tLo, g_tLo, tHi, g_tHi, oat);
+  const kias = lerp(paLo, rowLo.kias, paHi, rowHi.kias, pa);
+  return { gradient, kias };
+}
+
+function interpolate(weight, pa, oat) {
+  const weights = DATA.map(d=>d.weight).sort((a,b)=>a-b);
+  const { lo: wLo, hi: wHi } = bounds(weights, weight);
+  const loB = DATA.find(d=>d.weight===wLo);
+  const hiB = DATA.find(d=>d.weight===wHi);
+
+  const lo = interpolateAtWeight(loB, pa, oat);
+  const hi = interpolateAtWeight(hiB, pa, oat);
+  if (lo.gradient==null || hi.gradient==null || lo.kias==null || hi.kias==null) {
+    return { envelopeOk: false };
+  }
+  const gradient = lerp(wLo, lo.gradient, wHi, hi.gradient, weight);
+  const kias = Math.round(lerp(wLo, lo.kias, wHi, hi.kias, weight));
+  return { envelopeOk: true, gradient, kias };
+}
+
+function toPercent(g){ return (g/6076)*100; }
+function toDegrees(g){ return (Math.atan(g/6076) * 180) / Math.PI; }
+
+function format(n, digits=0){ return Number.isFinite(n) ? n.toFixed(digits) : "—"; }
+
+// ===== UI WIRING =====
+const $w = document.getElementById('w');
+const $pa = document.getElementById('pa');
+const $t = document.getElementById('t');
+const $out = document.getElementById('out');
+const $note = document.getElementById('note');
+
+function render(){
+  const weight = parseFloat($w.value);
+  const pa = parseFloat($pa.value);
+  const t = parseFloat($t.value);
+  const res = interpolate(weight, pa, t);
+
+  if (!res.envelopeOk){
+    $out.querySelector('.big').textContent = '— ft/NM';
+    $out.querySelector('.muted').textContent = '≈ — % · ≈ —°';
+    $out.querySelector('.kias').textContent = '—';
+    $note.style.display='block';
+    $note.textContent = 'Données manquantes pour cette combinaison (en dehors du tableau publié). Essayez une PA ou une T plus proche des cases renseignées.';
+    return;
+  }
+
+  const g = res.gradient;
+  const pct = toPercent(g);
+  const deg = toDegrees(g);
+
+  $out.querySelector('.big').textContent = `${format(g,0)} ft/NM`;
+  $out.querySelector('.muted').textContent = `≈ ${format(pct,2)} % · ≈ ${format(deg,2)}°`;
+  $out.querySelector('.kias').textContent = `${res.kias}`;
+  $note.style.display='none';
+}
+
+['input','change'].forEach(evt=>{
+  $w.addEventListener(evt, render);
+  $pa.addEventListener(evt, render);
+  $t.addEventListener(evt, render);
+});
+
+render();
+</script>
+
+
+</body></html>
